@@ -26,6 +26,8 @@
     --critical-bg:    rgba(208,59,59,0.10);
     --info:           #2a78d6;
     --info-bg:        rgba(42,120,214,0.08);
+    --ink:            #0b0b0b;
+    --ink-bg:         rgba(11,11,11,0.08);
   }
   html[data-theme="dark"] .viz-root {
     color-scheme: dark;
@@ -48,6 +50,8 @@
     --critical-bg:    rgba(230,103,103,0.16);
     --info:           #3987e5;
     --info-bg:        rgba(57,135,229,0.14);
+    --ink:            #ffffff;
+    --ink-bg:         rgba(255,255,255,0.12);
   }
 
   * { box-sizing: border-box; }
@@ -432,6 +436,26 @@ const STATUS_META = {
   void:     { label: () => "Superseded", chip:"info" },
 };
 
+// Production Status chip color — keyed by the actual status text (not urgency, which
+// is what STATUS_META above is for — that stays driving Today's Priorities).
+// Rey's rules: Invoiced = black/ink, In production = green, any hold/block = red.
+// The rest picked to fit that same system: green = work is moving forward and done
+// stages, warning/amber = needs a decision or action from someone, info/blue = in
+// motion but nothing needed from us right now.
+function productionStatusMeta(j){
+  if (j.void) return { label: "Superseded", chip: "ink" };
+  const s = (j.status || "").trim().toLowerCase();
+  if (!s) return { label: "Needs status", chip: "warning" };
+  if (s === "invoiced") return { label: j.status, chip: "ink" };       // closed out — done, no color noise
+  if (s.includes("hold") || s.includes("block")) return { label: j.status, chip: "critical" }; // blocked
+  if (s === "in production") return { label: j.status, chip: "good" };  // actively moving
+  if (s === "shipped") return { label: j.status, chip: "good" };        // done, delivered
+  if (s.includes("transit")) return { label: j.status, chip: "info" };  // moving, nothing needed from us
+  if (s.includes("ready for pick")) return { label: j.status, chip: "warning" }; // needs pickup/coordination
+  if (s.includes("quote")) return { label: j.status, chip: "warning" }; // needs a decision/approval
+  return { label: j.status, chip: "info" }; // anything unrecognized — neutral, won't hide as "fine"
+}
+
 function fmtDate(iso){
   if (!iso) return "—";
   const [y,m,d] = iso.split("-");
@@ -563,15 +587,14 @@ function renderTable(today){
   });
 
   document.getElementById("tableBody").innerHTML = rows.map(j => {
-    const meta = STATUS_META[j.urgency];
-    const statusLabel = meta.label(j.status);
+    const meta = productionStatusMeta(j);
     return `
     <tr class="${j.void ? "void" : ""}">
       <td>${j.id}</td>
       <td>${j.client}</td>
       <td class="job-cell"><span class="desc">${j.job}${j.clientPO ? " · PO " + j.clientPO : ""}</span></td>
       <td>${j.vendor || "—"}</td>
-      <td><span class="status-chip" style="background:var(--${meta.chip}-bg, var(--info-bg)); color:var(--text-primary);"><span class="dot" style="background:var(--${meta.chip}, var(--info));"></span>${statusLabel}</span></td>
+      <td><span class="status-chip" style="background:var(--${meta.chip}-bg, var(--info-bg)); color:var(--text-primary);"><span class="dot" style="background:var(--${meta.chip}, var(--info));"></span>${meta.label}</span></td>
       <td class="num date-cell ${dateClass(j.clientDue, today)}">${fmtDate(j.clientDue)}</td>
       <td class="num date-cell ${dateClass(j.vendorDate, today)}">${fmtDate(j.vendorDate)}</td>
     </tr>`;
